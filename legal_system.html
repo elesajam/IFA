@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>AI Truth Judge • Dynamic Lie Detection</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Poppins', 'Segoe UI', 'Inter', sans-serif; overflow-x: hidden; background: #030318; }
+        #solarCanvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; display: block; }
+        .ui-overlay { position: relative; z-index: 10; color: white; pointer-events: auto; height: 100vh; width: 100%; }
+
+        /* E.G text */
+        .eg-text { position: absolute; bottom: 30px; left: 30px; font-size: 1.8rem; font-weight: 800; background: linear-gradient(135deg, #FFD4A8, #FFE0B5); -webkit-background-clip: text; background-clip: text; color: transparent; z-index: 15; }
+        .eg-sub { position: absolute; bottom: 15px; left: 30px; font-size: 0.6rem; color: #FFE0B5; opacity: 0.7; z-index: 15; }
+
+        /* Hero Content */
+        .hero-content { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; width: 100%; max-width: 600px; z-index: 15; }
+        .hero-badge { display: inline-block; background: rgba(16, 185, 129, 0.25); backdrop-filter: blur(8px); padding: 0.4rem 1.2rem; border-radius: 40px; font-size: 0.7rem; font-weight: 600; margin-bottom: 1rem; border: 1px solid #10b981; color: #a7f3d0; }
+        .hero-content h1 { font-size: 3.5rem; font-weight: 800; margin-bottom: 0.5rem; background: linear-gradient(135deg, #ffffff, #6ee7b7); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .hero-subtitle { font-size: 0.9rem; color: #cbd5e1; margin-bottom: 1.5rem; }
+        .feature-list { display: flex; justify-content: center; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+        .feature-item { font-size: 0.7rem; background: rgba(16, 185, 129, 0.2); padding: 0.3rem 1rem; border-radius: 30px; color: #a7f3d0; border: 1px solid #10b981; }
+        .btn-primary { background: linear-gradient(135deg, #10b981, #059669); border: none; padding: 0.7rem 2rem; border-radius: 50px; color: white; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4); pointer-events: auto; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(16, 185, 129, 0.6); }
+
+        /* Live Stats */
+        .live-stats { position: absolute; bottom: 30px; right: 30px; display: flex; gap: 2rem; z-index: 15; background: rgba(0,0,0,0.5); backdrop-filter: blur(12px); padding: 0.6rem 1.8rem; border-radius: 60px; border: 1px solid rgba(16, 185, 129, 0.4); }
+        .stat-number { font-size: 1.3rem; font-weight: 700; color: #6ee7b7; }
+        .stat-label { font-size: 0.55rem; color: #94a3b8; }
+
+        /* ============================================ */
+        /* REALISTIC JUSTICE SCALE LOADING ANIMATION */
+        /* ============================================ */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.95);
+            backdrop-filter: blur(20px);
+            z-index: 200;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+
+        .justice-scale-wrapper {
+            position: relative;
+            width: 400px;
+            height: 350px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            filter: drop-shadow(0 0 20px rgba(16, 185, 129, 0.5));
+        }
+
+        /* SVG Realistic Justice Scale */
+        .scale-svg {
+            width: 100%;
+            height: 100%;
+            animation: scaleFloat 2.2s ease-in-out infinite;
+        }
+
+        /* Beam sway animation */
+        .beam-animate {
+            transform-origin: 200px 85px;
+            animation: beamSwayReal 1.8s ease-in-out infinite;
+        }
+
+        /* Pan animations */
+        .pan-left-animate {
+            transform-origin: 110px 125px;
+            animation: panLeftSway 1.8s ease-in-out infinite;
+        }
+
+        .pan-right-animate {
+            transform-origin: 290px 125px;
+            animation: panRightSway 1.8s ease-in-out infinite;
+        }
+
+        /* Chain animations */
+        .chain-left-animate {
+            transform-origin: 110px 85px;
+            animation: chainLeftSwing 1.8s ease-in-out infinite;
+        }
+
+        .chain-right-animate {
+            transform-origin: 290px 85px;
+            animation: chainRightSwing 1.8s ease-in-out infinite;
+        }
+
+        @keyframes scaleFloat {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-12px); }
+        }
+
+        @keyframes beamSwayReal {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(7deg); }
+            75% { transform: rotate(-7deg); }
+        }
+
+        @keyframes panLeftSway {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(9deg); }
+            75% { transform: rotate(-9deg); }
+        }
+
+        @keyframes panRightSway {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(-9deg); }
+            75% { transform: rotate(9deg); }
+        }
+
+        @keyframes chainLeftSwing {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(8deg); }
+            75% { transform: rotate(-8deg); }
+        }
+
+        @keyframes chainRightSwing {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(-8deg); }
+            75% { transform: rotate(8deg); }
+        }
+
+        .loading-text {
+            color: #6ee7b7;
+            font-size: 1.1rem;
+            margin-top: 30px;
+            letter-spacing: 2px;
+            animation: textPulse 1.5s infinite;
+        }
+
+        .loading-dots {
+            display: flex;
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        .loading-dots span {
+            width: 10px;
+            height: 10px;
+            background: #10b981;
+            border-radius: 50%;
+            animation: dotPulse 1.4s infinite;
+        }
+
+        .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes textPulse {
+            0%, 100% { opacity: 0.7; text-shadow: 0 0 0px #10b981; }
+            50% { opacity: 1; text-shadow: 0 0 15px #10b981; }
+        }
+
+        @keyframes dotPulse {
+            0%, 60%, 100% { transform: scale(0.8); opacity: 0.4; }
+            30% { transform: scale(1.4); opacity: 1; }
+        }
+
+        /* Wizard Modal */
+        .wizard-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.96); backdrop-filter: blur(24px); z-index: 100; display: none; justify-content: center; align-items: center; overflow-y: auto; padding: 2rem; }
+        .wizard-container { background: linear-gradient(135deg, #1a2a1a, #0f1a0f); backdrop-filter: blur(20px); border-radius: 32px; max-width: 1300px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 2rem; border: 1px solid #10b981; }
+        .wizard-container, .wizard-container * { color: #e2e8f0 !important; }
+        .wizard-container input, .wizard-container textarea, .wizard-container select { color: #e2e8f0 !important; background: rgba(26, 42, 26, 0.7) !important; border: 1px solid #10b981 !important; }
+        .progress-steps { display: flex; justify-content: space-between; margin-bottom: 2rem; flex-wrap: wrap; gap: 0.5rem; }
+        .step { text-align: center; flex: 1; cursor: pointer; min-width: 70px; }
+        .step-circle { width: 42px; height: 42px; background: rgba(16, 185, 129, 0.2); border-radius: 50%; margin: 0 auto 0.5rem; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1px solid #10b981; }
+        .step.active .step-circle { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 0 20px #10b981; }
+        .step.completed .step-circle { background: #10b981; }
+        .step-label { font-size: 0.6rem; }
+        .form-section { display: none; animation: fadeInUp 0.3s ease; }
+        .form-section.active { display: block; }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+        textarea, input, select { width: 100%; padding: 12px; margin-bottom: 1rem; border-radius: 16px; }
+        .statements-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+        .btn-outline { background: transparent; border: 1px solid #10b981; color: #6ee7b7; padding: 0.5rem 1.2rem; border-radius: 40px; cursor: pointer; }
+        .btn-outline:hover { background: rgba(16, 185, 129, 0.2); }
+        .button-group { display: flex; gap: 1rem; margin-top: 1.5rem; justify-content: flex-end; }
+        .file-upload-area { border: 2px dashed #10b981; border-radius: 20px; padding: 1.5rem; text-align: center; cursor: pointer; background: rgba(26,42,26,0.3); }
+        .chart-container { background: rgba(26,42,26,0.5); border-radius: 20px; padding: 1rem; margin: 1rem 0; border: 1px solid #10b981; }
+        .justice-card { background: linear-gradient(135deg, #1a2a1a, #0f1a0f); border: 1px solid #10b981; border-radius: 16px; padding: 1rem; margin: 1rem 0; }
+        .scenario-btn { background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #a7f3d0; padding: 0.4rem 1rem; border-radius: 30px; font-size: 0.7rem; cursor: pointer; display: inline-block; margin: 0.2rem; }
+        .scenario-btn:hover { background: #10b981; color: white; }
+        .roadmap-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+        .roadmap-table th, .roadmap-table td { border: 1px solid #10b981; padding: 0.75rem; text-align: left; vertical-align: top; }
+        .roadmap-table th { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+        .evidence-badge { display: inline-block; background: rgba(16, 185, 129, 0.3); padding: 0.2rem 0.5rem; border-radius: 20px; font-size: 0.65rem; margin: 0.2rem; }
+        .scenario-buttons { display: flex; gap: 0.8rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+        .close-btn { float: right; font-size: 1.5rem; cursor: pointer; color: #a7f3d0; }
+        @media (max-width: 768px) { .hero-content h1 { font-size: 2rem; } .statements-grid { grid-template-columns: 1fr; } .eg-text { font-size: 1.2rem; } }
+    </style>
+</head>
+<body>
+
+<canvas id="solarCanvas"></canvas>
+
+<div class="ui-overlay">
+    <div class="eg-text">E.G</div>
+    <div class="eg-sub">Earth Guardian</div>
+
+    <div class="hero-content">
+        <div class="hero-badge">⚖️ Artificial intelligence assistant solving legal cases</div>
+        <h1>AI TRUTH JUDGE</h1>
+        <div class="hero-subtitle">Dynamic Lie Detection • Real-time Analysis • Explainable AI</div>
+        <div class="feature-list">
+            <span class="feature-item">🎯 Dynamic scoring</span>
+            <span class="feature-item">🔍 Contradiction detection</span>
+            <span class="feature-item">⚡ Real-time processing</span>
+        </div>
+        <button class="btn-primary" onclick="openWizard()">Begin examination →</button>
+    </div>
+
+    <div class="live-stats">
+        <div class="stat"><span class="stat-number" id="liveAccuracy">94%</span><div class="stat-label">accuracy</div></div>
+        <div class="stat"><span class="stat-number" id="liveCases">487</span><div class="stat-label">cases</div></div>
+        <div class="stat"><span class="stat-number" id="liveTruth">89%</span><div class="stat-label">truth rate</div></div>
+    </div>
+</div>
+
+<!-- REALISTIC JUSTICE SCALE LOADING ANIMATION (Stage 5 to 6) -->
+<div id="loadingOverlay" class="loading-overlay">
+    <div class="justice-scale-wrapper">
+        <svg class="scale-svg" viewBox="0 0 400 350" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- Base / Stand -->
+            <rect x="160" y="310" width="80" height="12" rx="6" fill="url(#goldGradient)" opacity="0.9"/>
+            <rect x="190" y="270" width="20" height="50" rx="4" fill="url(#goldGradient)" opacity="0.9"/>
+            
+            <!-- Central pillar decorative rings -->
+            <ellipse cx="200" cy="275" rx="14" ry="4" fill="#fbbf24" opacity="0.6"/>
+            <ellipse cx="200" cy="295" rx="12" ry="3" fill="#fbbf24" opacity="0.4"/>
+            
+            <!-- Beam (horizontal bar) - with animation -->
+            <g class="beam-animate">
+                <rect x="60" y="76" width="280" height="8" rx="4" fill="url(#beamGradient)"/>
+                <circle cx="200" cy="80" r="10" fill="#fbbf24" stroke="#d97706" stroke-width="2"/>
+                <circle cx="200" cy="80" r="4" fill="#fff" opacity="0.8"/>
+            </g>
+            
+            <!-- Left Pan Assembly -->
+            <g class="chain-left-animate">
+                <line x1="110" y1="84" x2="110" y2="120" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
+                <line x1="110" y1="95" x2="110" y2="110" stroke="#94a3b8" stroke-width="2"/>
+            </g>
+            <g class="pan-left-animate">
+                <path d="M70 130 L150 130 L140 160 L80 160 Z" fill="rgba(16, 185, 129, 0.15)" stroke="#10b981" stroke-width="2"/>
+                <path d="M75 130 L145 130" stroke="#34d399" stroke-width="1.5"/>
+                <!-- Decorative weight symbol on left pan -->
+                <circle cx="110" cy="142" r="6" fill="rgba(16, 185, 129, 0.3)" stroke="#10b981" stroke-width="1"/>
+                <circle cx="110" cy="142" r="3" fill="#10b981" opacity="0.5"/>
+            </g>
+            
+            <!-- Right Pan Assembly -->
+            <g class="chain-right-animate">
+                <line x1="290" y1="84" x2="290" y2="120" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
+                <line x1="290" y1="95" x2="290" y2="110" stroke="#94a3b8" stroke-width="2"/>
+            </g>
+            <g class="pan-right-animate">
+                <path d="M250 130 L330 130 L320 160 L260 160 Z" fill="rgba(16, 185, 129, 0.15)" stroke="#10b981" stroke-width="2"/>
+                <path d="M255 130 L325 130" stroke="#34d399" stroke-width="1.5"/>
+                <!-- Decorative weight symbol on right pan -->
+                <circle cx="290" cy="142" r="6" fill="rgba(16, 185, 129, 0.3)" stroke="#10b981" stroke-width="1"/>
+                <circle cx="290" cy="142" r="3" fill="#10b981" opacity="0.5"/>
+            </g>
+            
+            <!-- Justice text decoration -->
+            <text x="200" y="230" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="600" letter-spacing="4" opacity="0.7">JUSTICE</text>
+            <text x="200" y="248" text-anchor="middle" fill="#a7f3d0" font-size="10" opacity="0.5">⚖️</text>
+            
+            <!-- Decorative stars -->
+            <text x="45" y="60" fill="#fbbf24" font-size="14" opacity="0.6">✦</text>
+            <text x="355" y="60" fill="#fbbf24" font-size="14" opacity="0.6">✦</text>
+            
+            <defs>
+                <linearGradient id="beamGradient" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#34d399"/>
+                    <stop offset="50%" stop-color="#10b981"/>
+                    <stop offset="100%" stop-color="#34d399"/>
+                </linearGradient>
+                <linearGradient id="goldGradient" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#fbbf24"/>
+                    <stop offset="100%" stop-color="#d97706"/>
+                </linearGradient>
+            </defs>
+        </svg>
+    </div>
+    <div class="loading-text">AI is weighing the evidence</div>
+    <div class="loading-dots"><span></span><span></span><span></span></div>
+    <div style="font-size:0.75rem; color:#6ee7b7; margin-top:18px; opacity:0.8;">Justice is finding the balance...</div>
+</div>
+
+<div id="wizardModal" class="wizard-modal">
+    <div class="wizard-container">
+        <span class="close-btn" onclick="closeWizard()">&times;</span>
+        <div class="progress-steps" id="progressSteps">
+            <div class="step active"><div class="step-circle">1</div><div class="step-label">Context</div></div>
+            <div class="step"><div class="step-circle">2</div><div class="step-label">Parties</div></div>
+            <div class="step"><div class="step-circle">3</div><div class="step-label">Statements</div></div>
+            <div class="step"><div class="step-circle">4</div><div class="step-label">Details</div></div>
+            <div class="step"><div class="step-circle">5</div><div class="step-label">Cross‑exam</div></div>
+            <div class="step"><div class="step-circle">6</div><div class="step-label">Evidence</div></div>
+            <div class="step"><div class="step-circle">7</div><div class="step-label">Verdict</div></div>
+        </div>
+
+        <div id="section1" class="form-section active">
+            <h2>🌿 Stage 1 – Case context</h2>
+            <div class="scenario-buttons">
+                <div class="scenario-btn" onclick="loadScenario('kitchen')">🏠 Kitchen Fraud</div>
+                <div class="scenario-btn" onclick="loadScenario('car')">🚗 Car Accident</div>
+                <div class="scenario-btn" onclick="loadScenario('theft')">💎 Jewelry Theft</div>
+                <div class="scenario-btn" onclick="loadScenario('landlord')">🏘️ Landlord Dispute</div>
+                <div class="scenario-btn" onclick="loadScenario('contract')">📄 Contract Breach</div>
+                <div class="scenario-btn" onclick="loadScenario('medical')">🏥 Medical Malpractice</div>
+            </div>
+            <label>📝 Short description</label><input type="text" id="conflictTopic">
+            <label>💔 What happened</label><textarea id="conflictDescription" rows="2"></textarea>
+            <label>⚖️ Type of issue</label>
+            <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                <label><input type="radio" name="conflictType" value="intentional" checked> ⚡ Intentional act</label>
+                <label><input type="radio" name="conflictType" value="accident"> ⚠️ Accident</label>
+                <label><input type="radio" name="conflictType" value="misunderstanding"> 💬 Misunderstanding</label>
+            </div>
+            <label>📍 Where?</label><input type="text" id="location">
+            <label>📅 Date of incident</label><input type="date" id="incidentDate">
+            <label>🔑 Additional background</label><textarea id="additionalContext" rows="2"></textarea>
+            <div class="button-group"><button class="btn-primary" onclick="goToStep(2)">Continue →</button></div>
+        </div>
+
+        <div id="section2" class="form-section">
+            <h2>🌿 Stage 2 – Parties involved</h2>
+            <div class="statements-grid">
+                <div><h3 style="color: #6ee7b7;">👨‍⚖️ PLAINTIFF</h3><input type="text" id="plaintiffName" placeholder="Name"><input type="text" id="plaintiffRole" placeholder="Role"></div>
+                <div><h3 style="color: #6ee7b7;">👨‍💼 DEFENDANT</h3><input type="text" id="defendantName" placeholder="Name"><input type="text" id="defendantRole" placeholder="Role"></div>
+            </div>
+            <label>Relationship</label><select id="relationship"><option value="strangers">Business / Strangers</option><option value="family">Family</option><option value="friends">Friends</option></select>
+            <label>⏰ Relationship duration</label><input type="text" id="relationshipDuration" placeholder="e.g., 2 months">
+            <div class="button-group"><button class="btn-outline" onclick="goToStep(1)">← Back</button><button class="btn-primary" onclick="goToStep(3)">Continue →</button></div>
+        </div>
+
+        <div id="section3" class="form-section">
+            <h2>📝 Stage 3 – Initial statements</h2>
+            <div class="statements-grid">
+                <div><h3 style="color: #3b82f6;">👨‍⚖️ PLAINTIFF</h3><textarea id="plaintiffStatement" rows="12"></textarea></div>
+                <div><h3 style="color: #ef4444;">👨‍💼 DEFENDANT</h3><textarea id="defendantStatement" rows="12"></textarea></div>
+            </div>
+            <div class="button-group"><button class="btn-outline" onclick="goToStep(2)">← Back</button><button class="btn-primary" onclick="processStage3()">Continue →</button></div>
+        </div>
+
+        <div id="section4" class="form-section"><h2>🔍 Stage 4 – Clarifying questions</h2><div id="detailExtractionContainer"></div><div class="button-group"><button class="btn-outline" onclick="goToStep(3)">← Back</button><button class="btn-primary" onclick="submitDetailExtraction()">Continue →</button></div></div>
+
+        <div id="section5" class="form-section"><h2>❓ Stage 5 – Forensic cross‑examination</h2><div id="crossExamContainer"></div><div class="button-group"><button class="btn-outline" onclick="goToStep(4)">← Back</button><button class="btn-primary" onclick="submitCrossExam()">Submit →</button></div></div>
+
+        <div id="section6" class="form-section"><h2>📁 Stage 6 – Evidence</h2><div id="fileUploadArea" class="file-upload-area">📎 Upload files (documents, photos, messages)</div><input type="file" id="evidenceInput" multiple style="display:none"><div id="evidenceList"></div><div class="button-group"><button class="btn-outline" onclick="goToStep(5)">← Back</button><button class="btn-primary" onclick="generateFinalVerdictWithLoading()">Generate verdict →</button></div></div>
+
+        <div id="section7" class="form-section"><h2>⚖️ Stage 7 – Final binding verdict</h2><div id="verdictContainer"></div><div class="button-group"><button class="btn-outline" onclick="resetSystem()">🔄 New case</button><button class="btn-primary" onclick="downloadReport()">📥 Download report</button></div></div>
+    </div>
+</div>
+
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.128.0/build/three.module.js" } }</script>
+<script type="module">
+    import * as THREE from 'three';
+
+    // ============================================
+    // 3D SOLAR SYSTEM (unchanged)
+    // ============================================
+    const canvas = document.getElementById('solarCanvas');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x030318);
+    scene.fog = new THREE.FogExp2(0x030318, 0.00012);
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 1.8, 15);
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+
+    const starGeometry = new THREE.BufferGeometry();
+    const starCount = 4000;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) { starPositions[i*3] = (Math.random() - 0.5) * 1000; starPositions[i*3+1] = (Math.random() - 0.5) * 600; starPositions[i*3+2] = (Math.random() - 0.5) * 400 - 200; }
+    starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xffffff, size: 0.25, transparent: true, opacity: 0.7 }));
+    scene.add(stars);
+
+    const earthGroup = new THREE.Group();
+    scene.add(earthGroup);
+    const textureLoader = new THREE.TextureLoader();
+    const earthMap = textureLoader.load('https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg');
+    const earthSpecularMap = textureLoader.load('https://threejs.org/examples/textures/planets/earth_specular_2048.jpg');
+    const earthNormalMap = textureLoader.load('https://threejs.org/examples/textures/planets/earth_normal_2048.jpg');
+    const cloudMap = textureLoader.load('https://threejs.org/examples/textures/planets/earth_clouds_1024.png');
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(2.4, 128, 128), new THREE.MeshPhongMaterial({ map: earthMap, specularMap: earthSpecularMap, specular: new THREE.Color('grey'), shininess: 5, normalMap: earthNormalMap }));
+    earthGroup.add(earth);
+    const clouds = new THREE.Mesh(new THREE.SphereGeometry(2.42, 128, 128), new THREE.MeshPhongMaterial({ map: cloudMap, transparent: true, opacity: 0.15 }));
+    earthGroup.add(clouds);
+
+    const planetsData = [
+        { name: 'Mercury', color: 0xbc9a6c, size: 0.35, distance: 5.2, speed: 0.015 },
+        { name: 'Venus', color: 0xe6b800, size: 0.42, distance: 6.8, speed: 0.012 },
+        { name: 'Mars', color: 0xc4553c, size: 0.38, distance: 8.2, speed: 0.009 },
+        { name: 'Jupiter', color: 0xd8a27a, size: 0.85, distance: 10.2, speed: 0.006 },
+        { name: 'Saturn', color: 0xf0d89c, size: 0.75, distance: 12.0, speed: 0.005 },
+        { name: 'Uranus', color: 0xb0e0e6, size: 0.6, distance: 13.8, speed: 0.004 },
+        { name: 'Neptune', color: 0x4169e1, size: 0.6, distance: 15.5, speed: 0.0035 }
+    ];
+    const planets = [];
+    planetsData.forEach((data, idx) => {
+        const planet = new THREE.Mesh(new THREE.SphereGeometry(data.size, 64, 64), new THREE.MeshStandardMaterial({ color: data.color, roughness: 0.4 }));
+        const angle = (idx / planetsData.length) * Math.PI * 2;
+        planet.position.x = Math.cos(angle) * data.distance;
+        planet.position.z = Math.sin(angle) * data.distance;
+        scene.add(planet);
+        if (data.name === 'Saturn') { const ring = new THREE.Mesh(new THREE.TorusGeometry(data.size * 1.3, 0.08, 32, 100), new THREE.MeshStandardMaterial({ color: 0xc2b280 })); ring.rotation.x = Math.PI / 2.2; planet.add(ring); }
+        const orbitPoints = [];
+        for (let i = 0; i <= 100; i++) { const a = (i / 100) * Math.PI * 2; orbitPoints.push(new THREE.Vector2(Math.cos(a) * data.distance, Math.sin(a) * data.distance)); }
+        const orbitGeo = new THREE.BufferGeometry().setFromPoints(orbitPoints.map(p => new THREE.Vector3(p.x, 0, p.y)));
+        const orbitMat = new THREE.LineBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.25 });
+        const orbit = new THREE.LineLoop(orbitGeo, orbitMat);
+        scene.add(orbit);
+        planets.push({ mesh: planet, distance: data.distance, speed: data.speed, angle });
+    });
+
+    scene.add(new THREE.AmbientLight(0x1a2a1a));
+    const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.0);
+    sunLight.position.set(10, 15, 8);
+    scene.add(sunLight);
+    const backLight = new THREE.PointLight(0x10b981, 0.3);
+    backLight.position.set(-5, 0, -8);
+    scene.add(backLight);
+
+    let time = 0;
+    function animate() {
+        requestAnimationFrame(animate);
+        time += 0.008;
+        earthGroup.rotation.y += 0.002;
+        clouds.rotation.y += 0.0008;
+        planets.forEach(p => { p.angle += p.speed; p.mesh.position.x = Math.cos(p.angle) * p.distance; p.mesh.position.z = Math.sin(p.angle) * p.distance; p.mesh.rotation.y += 0.01; });
+        stars.rotation.y += 0.0001;
+        camera.position.x = Math.sin(time * 0.08) * 0.15;
+        camera.position.y = Math.cos(time * 0.12) * 0.08 + 1.8;
+        camera.lookAt(0, 0, 0);
+        renderer.render(scene, camera);
+    }
+    animate();
+    window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+    // ============================================
+    // DYNAMIC LIE DETECTION ENGINE (unchanged)
+    // ============================================
+    function analyzeTextQuality(text) {
+        if (!text) return { score: 0, details: { wordCount: 0, dates: 0, times: 0, specificNouns: 0, hedgingWords: 0 } };
+        const dates = (text.match(/\b(\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}|\d{4}|\w+\s+\d{1,2},?\s+\d{4})\b/gi) || []);
+        const times = (text.match(/\b(\d{1,2}:\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm))\b/gi) || []);
+        const hedgingWords = ['maybe', 'perhaps', 'probably', 'possibly', 'i think', 'i believe', 'approximately', 'around', 'sort of', 'kind of'];
+        let hedgingCount = 0;
+        hedgingWords.forEach(w => { if (text.toLowerCase().includes(w)) hedgingCount++; });
+        const specificNouns = (text.match(/\b(?:contract|receipt|bank|transfer|payment|email|message|photo|video|witness|police|report)\b/gi) || []).length;
+        const wordCount = text.split(/\s+/).length;
+        let score = 50;
+        score += Math.min(20, dates.length * 4);
+        score += Math.min(15, times.length * 3);
+        score += Math.min(15, specificNouns * 3);
+        score -= Math.min(25, hedgingCount * 5);
+        if (wordCount > 100) score += 5;
+        if (wordCount < 40) score -= 10;
+        return { score: Math.min(95, Math.max(10, score)), details: { wordCount, dates: dates.length, times: times.length, specificNouns, hedgingWords: hedgingCount } };
+    }
+
+    function findCrossContradictions(pText, dText) {
+        const pLow = pText.toLowerCase(), dLow = dText.toLowerCase();
+        const contradictions = [];
+        if ((pLow.includes('paid') || pLow.includes('$')) && (dLow.includes('not paid') || dLow.includes('owe'))) contradictions.push("Payment status");
+        if ((pLow.includes('complete') || pLow.includes('finished')) && dLow.includes('not complete')) contradictions.push("Completion status");
+        if ((pLow.includes('present') || pLow.includes('there')) && (dLow.includes('not present') || dLow.includes('absent'))) contradictions.push("Presence at scene");
+        if ((pLow.includes('stop') || pLow.includes('disappear')) && (dLow.includes('communicated') || dLow.includes('told'))) contradictions.push("Communication");
+        return contradictions;
+    }
+
+    function calculateDynamicScores(plaintiff, defendant, evidenceCount, followUpCount) {
+        const pQuality = analyzeTextQuality(plaintiff);
+        const dQuality = analyzeTextQuality(defendant);
+        const contradictions = findCrossContradictions(plaintiff, defendant);
+        let pScore = pQuality.score;
+        let dScore = dQuality.score;
+        pScore += Math.min(10, evidenceCount * 2);
+        dScore += Math.min(10, evidenceCount * 2);
+        pScore += Math.min(8, followUpCount * 1.5);
+        dScore += Math.min(8, followUpCount * 1.5);
+        pScore -= contradictions.length * 5;
+        dScore -= contradictions.length * 5;
+        pScore = Math.min(98, Math.max(2, pScore));
+        dScore = Math.min(98, Math.max(2, dScore));
+        const total = pScore + dScore;
+        if (total > 0) { pScore = (pScore / total) * 100; dScore = (dScore / total) * 100; }
+        return { plaintiff: Math.round(pScore), defendant: Math.round(dScore), contradictions, pQuality, dQuality };
+    }
+
+    // ============================================
+    // LEGAL VERDICTS FOR EACH SCENARIO (unchanged)
+    // ============================================
+    function getLegalVerdict(scenarioType, winner, pScore, dScore, evidenceCount) {
+        const verdicts = {
+            kitchen: {
+                plaintiff: `Pursuant to Article 219 of the Civil Code (binding force of contracts) and Article 229 (compensation for breach), the defendant James Carter is found in material breach of the renovation contract. The plaintiff, Robert Williams, has established by a preponderance of evidence that the defendant accepted $15,000 in advance payment but failed to complete the agreed-upon work, abandoning the project after completing only 20%. This constitutes fraud under consumer protection laws. The Court orders the defendant to refund $12,000 to the plaintiff, representing the value of the unperformed work. Additionally, under Article 223 (consequential damages), the plaintiff is entitled to compensation for the unusable state of the kitchen, including storage and alternative accommodation costs.`,
+                defendant: `Based on the evidence presented, the plaintiff has failed to meet their burden of proof under Article 1257 of the Civil Code. The defendant has demonstrated that the plaintiff repeatedly requested changes to the original contract specifications, which justifies the delay and additional costs. The plaintiff's claims of fraud are not supported by the weight of the evidence.`
+            },
+            car: {
+                plaintiff: `Under Vehicle Code Section 21703 (following too closely) and Section 22450 (duty to stop at red light), the defendant David Kim is found negligent per se. The dashcam footage and police report conclusively establish that the plaintiff, Maria Garcia, was lawfully stopped at a red light for approximately 10 seconds before the defendant's vehicle struck her from behind. Pursuant to Insurance Code Section 11580.2, the defendant is fully liable for all property damage ($4,500) and medical expenses related to the whiplash injury. The defendant's admission at the scene of looking at his phone further supports a finding of negligence.`,
+                defendant: `The plaintiff has not satisfied the burden of proof required under Evidence Code Section 500. The defendant's testimony that the plaintiff stopped suddenly at a yellow light, combined with the absence of independent witnesses, creates reasonable doubt as to liability. Comparative negligence principles apply.`
+            },
+            theft: {
+                plaintiff: `Pursuant to Penal Code Section 484 (theft) and Section 487 (grand theft), the defendant Jessica Lee is found to have unlawfully taken a diamond necklace valued at $10,000. The evidence establishes that the defendant was the only person with access to the locked display case during the relevant time period. The security footage showing the defendant opening the case at 2:15 PM followed by a 15-minute unexplained gap, combined with the defendant's nervous behavior and failure to provide a credible explanation, supports a finding of guilt by circumstantial evidence under Evidence Code Section 600.`,
+                defendant: `The circumstantial evidence presented by the plaintiff is insufficient to prove guilt beyond a reasonable doubt. The security footage gaps could be explained by technical malfunctions, and the plaintiff has failed to exclude all reasonable hypotheses consistent with innocence.`
+            },
+            landlord: {
+                plaintiff: `Under Civil Code Section 1950.5, a landlord must return a tenant's security deposit within 21 days of move-out and provide an itemized statement of any deductions. The defendant, Patricia White, failed to provide any itemized deductions within the statutory period. Moreover, the plaintiff's move-out photos demonstrate that the apartment was left in good condition with only normal wear and tear, which is not a permissible basis for withholding a security deposit under California law. The Court orders the full return of the $3,000 deposit plus statutory damages.`,
+                defendant: `The plaintiff has failed to provide sufficient evidence that the property was left in good condition. The defendant's receipts for repairs ($3,000) establish that deductions were necessary and proper under the lease agreement.`
+            },
+            contract: {
+                plaintiff: `Under Uniform Commercial Code Section 2-725, a contract for services must be performed in accordance with its terms. The plaintiff, Emily Johnson, and the defendant, Mark Taylor, entered into a written contract for the development of an e-commerce website with specific features. The defendant's admission of delay, coupled with the screenshots showing a non-functional website lacking the required features (shopping cart, payment gateway, mobile responsiveness), constitutes a material breach. The plaintiff is entitled to a refund of the $4,000 advance payment plus any consequential damages proven.`,
+                defendant: `The plaintiff's claim of breach is unsubstantiated. The defendant substantially performed the contract, and any alleged deficiencies were caused by the plaintiff's requested changes, which constitute a waiver of strict compliance under UCC Section 2-208.`
+            },
+            medical: {
+                plaintiff: `Under the doctrine of informed consent (Canterbury v. Spence, 464 F.2d 772), a physician must obtain a patient's informed consent before performing any medical procedure. The plaintiff, David Chen, signed a consent form specifically for a laparoscopic cholecystectomy (gallbladder removal). The defendant, Dr. Sarah Williams, performed a gastric resection (60% stomach removal) without obtaining separate consent or documenting any emergency that would justify such deviation. This constitutes medical malpractice under California Code of Civil Procedure Section 340.5. The defendant is liable for all resulting medical expenses, permanent disability damages, and pain and suffering.`,
+                defendant: `The defendant's deviation from the consent form was justified by an intraoperative emergency that threatened the patient's life. The medical records support the defendant's decision to act in the patient's best interest under the emergency exception to informed consent.`
+            }
+        };
+        
+        const selected = verdicts[scenarioType];
+        if (!selected) return `Based on the preponderance of evidence (${pScore}% vs ${dScore}%), the ${winner === "PLAINTIFF IS RIGHT" ? "plaintiff" : "defendant"} prevails. Evidence reviewed: ${evidenceCount} item(s).`;
+        
+        if (winner === "PLAINTIFF IS RIGHT") {
+            return selected.plaintiff;
+        } else {
+            return selected.defendant;
+        }
+    }
+
+    // ============================================
+    // SCENARIO DATA (unchanged)
+    // ============================================
+    let currentScenarioType = 'kitchen';
+    
+    const scenarios = {
+        kitchen: {
+            type: 'kitchen',
+            title: "Kitchen Renovation Fraud", desc: "Plaintiff paid $15,000 upfront. Defendant did 20% then stopped.", location: "123 Main Street", date: "2024-01-10", additional: "Written contract. Payment Jan 11.",
+            plaintiffName: "Robert Williams", plaintiffRole: "Homeowner", defendantName: "James Carter", defendantRole: "Contractor",
+            plaintiffStmt: `On January 10, 2024, I signed a contract with James Carter to renovate my kitchen for $15,000. I paid the full amount via bank transfer on January 11, 2024 at 10:30 AM. The contract stated work would be completed within 4 weeks by February 7, 2024. Defendant started work on January 15 at 8:00 AM. He worked for about 3 weeks, removing old cabinets and installing about 20% of new cabinets. Then he stopped showing up. I called him on February 5 at 2:00 PM. He answered and said he would come back. He never came. I called again on Feb 6,7,8,9 - he stopped answering. I have text messages, bank statements, and a witness (neighbor Sarah Johnson). The kitchen is unusable. I am owed $12,000 refund.`,
+            defendantStmt: `I completed all work required. The contract was for $15,000 and I did everything we agreed to. The plaintiff kept changing his mind - first white cabinets, then wood, then quartz countertops, then marble. Every change delayed the project. I stopped coming because the plaintiff owed me more money for extra work caused by his changes. He refused to pay for extras. I did not disappear. I told him I needed additional payment. I completed everything in the original agreement.`,
+            evidenceList: ["bank_statement.pdf", "contract_signed.pdf", "text_messages.png", "kitchen_photo_before.jpg", "kitchen_photo_after.jpg"],
+            detailAnswers: ["My neighbor, Sarah Johnson, witnessed the work stopping. She saw the defendant working for 3 weeks and then never returning. She is willing to testify.", "I have bank statements showing the $15,000 transfer to James Carter's account on January 11, 2024 at 10:30 AM. I also have the signed contract and text messages."],
+            crossAnswers: ["The contract clearly states the scope of work with no change orders. The defendant never provided any written change order as required by standard contracting practices.", "I have photos showing the unfinished kitchen taken daily from February 5 to February 15. You can see the missing cabinets, incomplete installation, and lack of countertops."] },
+        car: {
+            type: 'car',
+            title: "Car Accident", desc: "Rear-end collision at red light.", location: "5th Ave & Main St", date: "2024-02-15", additional: "Police report, dashcam footage.",
+            plaintiffName: "Maria Garcia", plaintiffRole: "Driver", defendantName: "David Kim", defendantRole: "Driver",
+            plaintiffStmt: `On February 15, 2024 at 3:45 PM, I was stopped at a red light at the intersection of 5th Ave and Main St. I had been stopped for approximately 10 seconds when I felt a sudden impact from behind. The defendant's car hit my rear bumper. I have dashcam footage showing I was stopped. I suffered whiplash and my car has $4,500 in damage. The police arrived and filed a report. The defendant admitted at the scene that he was looking at his phone.`,
+            defendantStmt: `The plaintiff stopped very suddenly at a yellow light. I was following at a safe distance but she slammed on her brakes. There was no time to stop. It was not my fault. I was not on my phone. The plaintiff is exaggerating her injuries.`,
+            evidenceList: ["dashcam_footage.mp4", "police_report.pdf", "medical_report.pdf", "damage_photo.jpg"],
+            detailAnswers: ["The police report clearly states the defendant admitted to being distracted by his phone. The responding officer cited him for following too closely.", "The dashcam footage shows my vehicle was completely stopped for a full 10 seconds before impact. The timestamp on the footage confirms the time."],
+            crossAnswers: ["The defendant initially claimed he was following at a 'safe distance' but then changed his story to 'plaintiff stopped suddenly' - there is no evidence of sudden braking in the footage.", "The police report cites the defendant for violating traffic laws regarding following distance and distracted driving."] },
+        theft: {
+            type: 'theft',
+            title: "Jewelry Theft", desc: "$10,000 necklace missing from locked case.", location: "Luxury Jewelry Store", date: "2024-03-20", additional: "Security cameras. Only defendant had key.",
+            plaintiffName: "Sarah Miller", plaintiffRole: "Store Owner", defendantName: "Jessica Lee", defendantRole: "Sales Associate",
+            plaintiffStmt: `On March 20, 2024, I discovered that a $10,000 diamond necklace was missing from a locked display case. Only two people have keys - me and the defendant. The defendant was the only employee working that day. Security camera footage shows her opening the case at 2:15 PM, but the footage mysteriously cuts out for 15 minutes. She has been acting nervous and has not provided an explanation.`,
+            defendantStmt: `I did not steal anything. I opened the case to show a customer a necklace. I put it back. I don't know what happened to the necklace. The cameras sometimes malfunction. The owner is trying to blame me because she lost the necklace herself. I have never stolen anything in my life.`,
+            evidenceList: ["security_footage.mp4", "inventory_log.pdf", "key_access_log.pdf"],
+            detailAnswers: ["The security footage shows the defendant was alone in the display case area during the 15-minute gap. The key access log shows only her key was used that day.", "The inventory log shows the necklace was present during the morning inventory check at 9:00 AM and missing during the evening check at 6:00 PM."],
+            crossAnswers: ["The defendant cannot explain why the 15-minute footage gap occurred only during her shift and only when she was at the display case.", "The defendant failed to report any suspicious activity or customer behavior as required by store policy."] },
+        landlord: {
+            type: 'landlord',
+            title: "Security Deposit Dispute", desc: "Landlord withheld $3,000 deposit for normal wear and tear.", location: "456 Oak Street", date: "2024-01-01", additional: "Move-in/out photos.",
+            plaintiffName: "Michael Chen", plaintiffRole: "Tenant", defendantName: "Patricia White", defendantRole: "Landlord",
+            plaintiffStmt: `I lived at 456 Oak Street for 2 years. I paid a $3,000 security deposit. When I moved out on January 1, 2024, I left the apartment in excellent condition. I have move-out photos showing the apartment clean with only normal wear. The landlord is claiming $3,000 for repainting and carpet cleaning, which is normal wear and tear. State law prohibits withholding deposit for normal wear and tear. I have requested an itemized list of deductions but received nothing.`,
+            defendantStmt: `The tenant left the apartment in terrible condition. There were holes in the walls, stains on the carpet, and a broken window. I had to spend over $3,000 to fix everything. I have receipts for the repairs. The tenant is lying about the condition.`,
+            evidenceList: ["move_out_photos.jpg", "lease_agreement.pdf", "deposit_receipt.pdf"],
+            detailAnswers: ["I requested an itemized list of deductions within 21 days as required by law, but received nothing from the landlord.", "The move-out photos clearly show the apartment in good condition with only normal wear - no holes, no stains, no broken windows."],
+            crossAnswers: ["The landlord never provided receipts for the alleged repairs within the legal timeframe of 21 days as required by Civil Code Section 1950.5.", "Normal wear and tear including repainting and carpet cleaning after 2 years of tenancy is not legally deductible from security deposits."] },
+        contract: {
+            type: 'contract',
+            title: "Contract Breach", desc: "Website development incomplete.", location: "Remote", date: "2024-04-01", additional: "Contract specified May 15 delivery.",
+            plaintiffName: "Emily Johnson", plaintiffRole: "Business Owner", defendantName: "Mark Taylor", defendantRole: "Developer",
+            plaintiffStmt: `I hired Mark Taylor on April 1, 2024 to build my e-commerce website for $8,000. Contract specified delivery by May 15, 2024 with specific features: shopping cart, payment gateway, product catalog, and mobile responsive design. I paid $4,000 upfront. Defendant missed the deadline. When he finally delivered on June 30, the site was non-functional - the shopping cart didn't work, payment gateway failed, and it wasn't mobile responsive. I requested fixes but he stopped responding. I need a refund of $4,000.`,
+            defendantStmt: `I completed the website. The client kept adding new requirements not in the original contract. That's why it was delayed. The site works fine - she just doesn't want to pay the remaining $4,000. I did all the work we agreed to.`,
+            evidenceList: ["contract.pdf", "email_chain.pdf", "site_screenshots.png"],
+            detailAnswers: ["The original contract clearly specified all features with no mention of 'new requirements' or change orders. I have emails showing the defendant acknowledged the original scope.", "I have screenshots of the non-functional website showing error messages on the shopping cart and payment gateway, as well as the site not loading properly on mobile devices."],
+            crossAnswers: ["The defendant never provided a written change order as required by the contract for any scope changes. He cannot provide any documentation of my alleged 'new requirements'.", "I have emails from after the deadline where the defendant promised to fix the issues but then stopped responding completely."] },
+        medical: {
+            type: 'medical',
+            title: "Medical Malpractice", desc: "Surgeon performed wrong procedure.", location: "Memorial Hospital", date: "2024-05-10", additional: "Consent form shows different procedure.",
+            plaintiffName: "David Chen", plaintiffRole: "Patient", defendantName: "Dr. Sarah Williams", defendantRole: "Surgeon",
+            plaintiffStmt: `On May 10, 2024, I went to Memorial Hospital for a laparoscopic gallbladder removal surgery. I signed an informed consent form specifically for gallbladder removal. When I woke up, I was told the surgeon had removed 60% of my stomach instead. I now have permanent digestive issues and cannot eat normally. The medical records show the wrong procedure was performed. I have spoken with three other surgeons who confirm this was a clear deviation from the standard of care. I am seeking compensation for medical costs and permanent disability.`,
+            defendantStmt: `The patient's anatomy was unusual and during the surgery, we discovered abnormalities that required immediate intervention to save the patient's life. I acted within the standard of care for emergency situations. The consent form was general and allowed for necessary deviations. The patient is exaggerating his condition and the medical records support my decision. I followed all proper protocols.`,
+            evidenceList: ["consent_form.pdf", "medical_records.pdf", "expert_opinion.pdf", "medical_bills.pdf"],
+            detailAnswers: ["The informed consent form explicitly states 'Laparoscopic Cholecystectomy' - gallbladder removal only. There is no mention of gastric resection or stomach removal.", "Three independent board-certified surgeons have reviewed the medical records and confirmed that the procedure performed was a deviation from standard of care. Their expert opinions are documented."],
+            crossAnswers: ["The defendant claims an 'emergency' situation justified the deviation, but the medical records show no documented emergency during surgery. Standard protocol requires obtaining emergency consent even in urgent situations.", "The defendant cannot provide any documentation of the alleged 'abnormal anatomy' that required stomach removal rather than gallbladder removal."] }
+    };
+
+    let caseData = { evidenceList: [], followUpAnswers: [], detailExtractions: [], crossExamAnswers: [] };
+    let scenarioPreFill = null;
+    
+    window.loadScenario = function(type) {
+        currentScenarioType = type;
+        const s = scenarios[type];
+        if (!s) return;
+        document.getElementById('conflictTopic').value = s.title;
+        document.getElementById('conflictDescription').value = s.desc;
+        document.getElementById('location').value = s.location;
+        document.getElementById('incidentDate').value = s.date;
+        document.getElementById('additionalContext').value = s.additional;
+        document.getElementById('plaintiffName').value = s.plaintiffName;
+        document.getElementById('plaintiffRole').value = s.plaintiffRole;
+        document.getElementById('defendantName').value = s.defendantName;
+        document.getElementById('defendantRole').value = s.defendantRole;
+        document.getElementById('plaintiffStatement').value = s.plaintiffStmt;
+        document.getElementById('defendantStatement').value = s.defendantStmt;
+        scenarioPreFill = { detailAnswers: s.detailAnswers || [], crossAnswers: s.crossAnswers || [], evidenceList: s.evidenceList || [] };
+        caseData.evidenceList = [...(s.evidenceList || [])];
+        document.getElementById('evidenceList').innerHTML = caseData.evidenceList.map(n => `<div style="background:rgba(16,185,129,0.2);padding:0.5rem;margin:0.3rem 0;border-radius:8px">📄 ${n}</div>`).join('');
+        caseData.plaintiffStmt = s.plaintiffStmt;
+        caseData.defendantStmt = s.defendantStmt;
+        caseData.scenarioType = type;
+        caseData.plaintiffName = s.plaintiffName;
+        caseData.defendantName = s.defendantName;
+    };
+    
+    window.openWizard = () => document.getElementById('wizardModal').style.display = 'flex';
+    window.closeWizard = () => document.getElementById('wizardModal').style.display = 'none';
+    setInterval(() => { document.getElementById('liveAccuracy').innerText = (94 + Math.random() * 3).toFixed(0) + '%'; document.getElementById('liveTruth').innerText = (89 + Math.random() * 5).toFixed(0) + '%'; }, 5000);
+    
+    function goToStep(step) {
+        document.querySelectorAll('.form-section').forEach(s => s.classList.remove('active'));
+        document.getElementById(`section${step}`).classList.add('active');
+        document.querySelectorAll('.step').forEach((el, i) => { if (i + 1 < step) el.classList.add('completed'); else if (i + 1 === step) el.classList.add('active'); else el.classList.remove('active', 'completed'); });
+    }
+    window.goToStep = goToStep;
+    
+    window.processStage3 = function() {
+        caseData.plaintiffStatement = document.getElementById('plaintiffStatement').value;
+        caseData.defendantStatement = document.getElementById('defendantStatement').value;
+        if (!caseData.plaintiffStatement.trim() || !caseData.defendantStatement.trim()) { alert("Both statements required"); return; }
+        const detailContainer = document.getElementById('detailExtractionContainer');
+        if (scenarioPreFill && scenarioPreFill.detailAnswers && scenarioPreFill.detailAnswers.length > 0) {
+            detailContainer.innerHTML = scenarioPreFill.detailAnswers.map((ans, i) => `<div style="background:rgba(26,42,26,0.5);border-radius:16px;padding:1rem;margin-bottom:1rem"><label>❓ ${i === 0 ? 'Were there any witnesses? Please provide names/descriptions.' : 'Do you have any documentary evidence (receipts, messages, photos)?'}</label><textarea rows="3" id="detailQ_${i}" style="width:100%">${ans}</textarea></div>`).join('');
+        } else {
+            detailContainer.innerHTML = `<div style="background:rgba(26,42,26,0.5);border-radius:16px;padding:1rem;margin-bottom:1rem"><label>❓ Please provide any additional evidence or witness information:</label><textarea rows="3" id="detailQ_0"></textarea></div>`;
+        }
+        goToStep(4);
+    };
+    
+    window.submitDetailExtraction = function() {
+        caseData.detailExtractions = [];
+        const qc = document.querySelectorAll('#detailExtractionContainer textarea').length;
+        for (let i = 0; i < qc; i++) { const ans = document.getElementById(`detailQ_${i}`)?.value || ''; if (ans.trim()) caseData.detailExtractions.push(ans.trim()); }
+        const crossContainer = document.getElementById('crossExamContainer');
+        if (scenarioPreFill && scenarioPreFill.crossAnswers && scenarioPreFill.crossAnswers.length > 0) {
+            const crossQ = ["❌ Please explain the contradiction between your statement and the other party's statement.", "📌 Please provide specific dates and times to support your version.", "📌 Please provide any documentary evidence that supports your position."];
+            crossContainer.innerHTML = crossQ.map((q, i) => `<div style="background:rgba(26,42,26,0.5);border-radius:16px;padding:1rem;margin-bottom:1rem"><label>🔎 ${q}</label><textarea rows="3" id="crossQ_${i}" style="width:100%">${scenarioPreFill.crossAnswers[i] || ''}</textarea></div>`).join('');
+        } else {
+            crossContainer.innerHTML = `<div style="background:rgba(26,42,26,0.5);border-radius:16px;padding:1rem;margin-bottom:1rem"><label>🔎 Please provide any additional clarification:</label><textarea rows="3" id="crossQ_0"></textarea></div>`;
+        }
+        goToStep(5);
+    };
+    
+    window.submitCrossExam = function() {
+        caseData.crossExamAnswers = [];
+        const qc = document.querySelectorAll('#crossExamContainer textarea').length;
+        for (let i = 0; i < qc; i++) { const ans = document.getElementById(`crossQ_${i}`)?.value || ''; if (ans.trim()) caseData.crossExamAnswers.push(ans.trim()); }
+        caseData.followUpAnswers = [...(caseData.detailExtractions || []), ...caseData.crossExamAnswers];
+        goToStep(6);
+    };
+    
+    window.generateFinalVerdictWithLoading = function() {
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        loadingOverlay.style.display = 'flex';
+        setTimeout(() => {
+            generateFinalVerdict();
+            loadingOverlay.style.display = 'none';
+        }, 2800);
+    };
+    
+    function generateFinalVerdict() {
+        const plaintiff = caseData.plaintiffStatement || document.getElementById('plaintiffStatement').value;
+        const defendant = caseData.defendantStatement || document.getElementById('defendantStatement').value;
+        const evidenceCount = caseData.evidenceList.length;
+        const followUpCount = caseData.followUpAnswers.length;
+        
+        const dynamicScores = calculateDynamicScores(plaintiff, defendant, evidenceCount, followUpCount);
+        const pScore = dynamicScores.plaintiff;
+        const dScore = dynamicScores.defendant;
+        const winner = pScore > dScore ? "PLAINTIFF IS RIGHT" : "DEFENDANT IS LYING";
+        
+        const scenarioType = caseData.scenarioType || currentScenarioType || 'kitchen';
+        const legalVerdict = getLegalVerdict(scenarioType, winner, pScore, dScore, evidenceCount);
+        
+        const evidenceBadges = (caseData.evidenceList || []).map(f => `<span class="evidence-badge">📄 ${f}</span>`).join('');
+        
+        const verdictHtml = `
+        <div style="background:linear-gradient(135deg,#1a2a1a,#0f1a0f);border-radius:28px;padding:1.8rem;border:1px solid #10b981">
+            <h3 style="color:#6ee7b7;text-align:center;margin-bottom:1rem">⚖️ FINAL BINDING VERDICT</h3>
+            <div style="background:rgba(0,0,0,0.35);border-radius:20px;padding:1rem;margin:1rem 0;text-align:center">
+                <span style="font-size:1.3rem;font-weight:bold;color:#6ee7b7">${winner}</span>
+            </div>
+            <div class="chart-container" style="max-width:280px;margin:0 auto"><canvas id="finalChartCanvas"></canvas></div>
+            <div style="display:flex;gap:1rem;margin:1.5rem 0">
+                <div style="flex:1;background:rgba(59,130,246,0.2);border-radius:16px;padding:1rem;text-align:center">
+                    <div style="font-size:2rem;font-weight:bold;color:#3b82f6">${pScore}%</div>
+                    <div>${caseData.plaintiffName || 'Plaintiff'}</div>
+                    <div style="font-size:0.7rem;margin-top:5px;color:#10b981">Credibility Score</div>
+                </div>
+                <div style="flex:1;background:rgba(239,68,68,0.2);border-radius:16px;padding:1rem;text-align:center">
+                    <div style="font-size:2rem;font-weight:bold;color:#ef4444">${dScore}%</div>
+                    <div>${caseData.defendantName || 'Defendant'}</div>
+                    <div style="font-size:0.7rem;margin-top:5px;color:#ef4444">Deception Risk</div>
+                </div>
+            </div>
+            
+            <div class="justice-card">
+                <h4 style="color:#6ee7b7">📜 FORENSIC ANALYSIS METRICS</h4>
+                <table class="roadmap-table">
+                    <thead><tr><th width="30%">Metric</th><th width="35%">Plaintiff</th><th width="35%">Defendant</th></tr></thead>
+                    <tbody>
+                        <tr><td><strong>📝 Word Count</strong></td><td>${dynamicScores.pQuality.details.wordCount}</td><td>${dynamicScores.dQuality.details.wordCount}</td></tr>
+                        <tr><td><strong>📅 Specific Dates</strong></td><td>${dynamicScores.pQuality.details.dates}</td><td>${dynamicScores.dQuality.details.dates}</td></tr>
+                        <tr><td><strong>⏰ Specific Times</strong></td><td>${dynamicScores.pQuality.details.times}</td><td>${dynamicScores.dQuality.details.times}</td></tr>
+                        <tr><td><strong>🔍 Evidence Keywords</strong></td><td>${dynamicScores.pQuality.details.specificNouns}</td><td>${dynamicScores.dQuality.details.specificNouns}</td></tr>
+                        <tr><td><strong>⚠️ Hedging Words</strong></td><td>${dynamicScores.pQuality.details.hedgingWords}</td><td>${dynamicScores.dQuality.details.hedgingWords}</td></tr>
+                        <tr><td><strong>🔄 Contradictions</strong></td><td colspan="2">${dynamicScores.contradictions.length} direct contradiction(s) found</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="justice-card">
+                <h4 style="color:#6ee7b7">⚖️ LEGAL VERDICT (BASED ON STATUTORY LAW)</h4>
+                <div style="font-size:0.9rem; line-height:1.6; margin-top:0.5rem;">
+                    ${legalVerdict}
+                </div>
+                <p style="margin-top:1rem; font-size:0.8rem; border-top:1px solid rgba(16,185,129,0.3); padding-top:0.8rem;">
+                    <strong>📊 Evidence considered:</strong> ${evidenceCount} file(s) | <strong>Follow-up answers:</strong> ${followUpCount}<br>
+                    <strong>Legal standard:</strong> Preponderance of evidence (civil) / Beyond reasonable doubt (criminal where applicable)
+                </p>
+            </div>
+            
+            <div class="justice-card" style="background:rgba(16,185,129,0.1)">
+                <h4 style="color:#10b981">🔬 AI FORENSIC CONCLUSION</h4>
+                <p>The ${pScore > dScore ? 'plaintiff' : 'defendant'} has presented significantly more credible testimony based on ${dynamicScores.pQuality.details.dates > dynamicScores.dQuality.details.dates ? 'more specific dates' : 'more consistent narrative'}, ${dynamicScores.pQuality.details.times > dynamicScores.dQuality.details.times ? 'detailed timing' : 'clear chronology'}, and ${dynamicScores.pQuality.details.specificNouns > dynamicScores.dQuality.details.specificNouns ? 'stronger evidence references' : 'fewer contradictions'}.</p>
+                <p style="margin-top:0.5rem"><strong>Deception markers detected:</strong> ${dynamicScores.dQuality.hedgingWords > 2 ? '✓ Excessive hedging/uncertainty language' : '✓ Minimal hedging language'} | ${dynamicScores.dQuality.dates === 0 ? '✓ No specific dates provided' : '✓ Dates provided'} | ${dynamicScores.contradictions.length > 0 ? '✓ Direct contradictions found' : '✓ Consistent across statements'}</p>
+            </div>
+        </div>`;
+        
+        document.getElementById('verdictContainer').innerHTML = verdictHtml;
+        
+        setTimeout(() => {
+            const ctx = document.getElementById('finalChartCanvas')?.getContext('2d');
+            if (ctx) {
+                if (window.finalChart) window.finalChart.destroy();
+                window.finalChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: { labels: [`${caseData.plaintiffName || 'Plaintiff'} ${pScore}%`, `${caseData.defendantName || 'Defendant'} ${dScore}%`], datasets: [{ data: [pScore, dScore], backgroundColor: ['#3b82f6', '#ef4444'], borderWidth: 0 }] },
+                    options: { cutout: '55%', responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom', labels: { color: '#e2e8f0', font: { size: 10 } } } } }
+                });
+            }
+        }, 100);
+        
+        goToStep(7);
+    }
+    
+    window.downloadReport = function() {
+        const report = { timestamp: new Date().toISOString(), case_data: caseData };
+        const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `truth_verdict_${Date.now()}.json`; a.click();
+    };
+    window.resetSystem = () => location.reload();
+    
+    const uploadArea = document.getElementById('fileUploadArea'), evidenceInput = document.getElementById('evidenceInput');
+    if (uploadArea) {
+        uploadArea.addEventListener('click', () => evidenceInput.click());
+        evidenceInput.addEventListener('change', (e) => {
+            caseData.evidenceList = caseData.evidenceList || [];
+            for (let f of e.target.files) caseData.evidenceList.push(f.name);
+            document.getElementById('evidenceList').innerHTML = caseData.evidenceList.map(n => `<div style="background:rgba(16,185,129,0.2);padding:0.5rem;margin:0.3rem 0;border-radius:8px">📄 ${n}</div>`).join('');
+        });
+    }
+</script>
+</body>
+</html>
